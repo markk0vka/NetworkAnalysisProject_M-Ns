@@ -1,5 +1,8 @@
 """
-Part D - Evacuation routes and bottlenecks   (src/bottlenecks.py)
+Part D - Evacuation routes and bottlenecks   (src/step4_bottlenecks.py)
+Original author: markk0vka (repo markk0vka/NetworkAnalysisProject_M-Ns).
+Changes in this copy: maps go to results/figures/; street names and road types are
+added from the raw edge list because the task A graph does not carry them.
 
 What this script does
   1. every danger node -> shortest path (weight = travel_time) to its zone's assembly point
@@ -17,14 +20,15 @@ If a file does not exist yet, a simple placeholder is used instead, so the code 
 When the real file appears, nothing has to be changed - just re-run.
 
 Usage
-  python src/bottlenecks.py                  # real files where they exist, placeholders otherwise
-  python src/bottlenecks.py --strict         # stop with an error if any real file is missing
-  python src/bottlenecks.py --k 500          # sample 500 sources for ordinary betweenness (faster)
-  python src/bottlenecks.py --exclude-ap-edges   # top-20 without the edges touching assembly points
+  python src/step4_bottlenecks.py                  # real files where they exist, placeholders otherwise
+  python src/step4_bottlenecks.py --strict         # stop with an error if any real file is missing
+  python src/step4_bottlenecks.py --k 500          # sample 500 sources for ordinary betweenness (faster)
+  python src/step4_bottlenecks.py --exclude-ap-edges   # top-20 without the edges touching assembly points
 """
 
 import argparse
 import ast
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -38,7 +42,7 @@ from matplotlib.colors import PowerNorm
 
 ROOT = Path(__file__).resolve().parent.parent      # project root (the folder above src/)
 PROC = ROOT / "data" / "processed"                 # shared files between the 4 parts
-FIG = ROOT / "report" / "figures"                  # output maps
+FIG = ROOT / "results" / "figures"                 # output maps (project convention)
 TOP_N = 20
 
 
@@ -115,7 +119,22 @@ def load_graph_real(path):
     else:
         for _, d in G.nodes(data=True):
             d["x"], d["y"] = float(d["x"]), float(d["y"])
+    add_street_names(G)
     return G
+
+
+def add_street_names(G):
+    """Street name + road type per edge from the raw edge list (task A graph has none).
+    For parallel roads between the same pair of intersections, the shortest one is used,
+    the same rule task A used to merge them."""
+    if all("name" in d for _, _, d in G.edges(data=True)):
+        return
+    edges = pd.read_csv(find_file("edge_list.csv")).sort_values("length")
+    info = {}
+    for u, v, name, highway in zip(edges["u"], edges["v"], edges["name"], edges["highway"]):
+        info.setdefault(edge_key(int(u), int(v)), (name, highway))
+    for u, v, d in G.edges(data=True):
+        d["name"], d["highway"] = info.get(edge_key(u, v), (None, None))
 
 
 def build_placeholder_graph():
@@ -389,26 +408,142 @@ def plot_load_vs_betweenness(G, edge_df, danger_nodes, ap_nodes, path):
     plt.close(fig)
 
 
-def plot_bottleneck_score(G, edge_df, top, danger_nodes, ap_nodes, path):
-    """Map (b): bottleneck score = load / capacity, top bottlenecks numbered with street names."""
-    fig, ax = plt.subplots(figsize=(11, 9))
+def _cluster_top(recs, radius):
+    """Group top bottlenecks into zoom windows: each window = all remaining top edges within
+    `radius` degrees of the best-ranked remaining one. Windows with < 3 edges are not zoomed."""
+    left, clusters = list(recs), []
+    while left:
+        c = left[0]
+        group = [r for r in left if np.hypot(r["mx"] - c["mx"], r["my"] - c["my"]) <= radius]
+        if len(group) < 3:
+            break
+        clusters.append(group)
+        left = [r for r in left if r not in group]
+    return clusters, left
+
+
+def _place_numbers(ax, points, labels, radius_pt=24):
+    """Put each label at the free spot around its point (greedy, in screen coordinates):
+    the candidate position farthest from already placed labels and from all points."""
+    fig = ax.figure
+    fig.canvas.draw()                                          # make transData reflect the final limits
+    to_px = ax.transData.transform
+    px_per_pt = fig.dpi / 72
+    pts = [to_px(p) for p in points]
+    placed = []
+    for (x, y), lab, p in zip(points, labels, pts):
+        best, best_d = None, -1
+        for ang in np.radians(np.arange(0, 360, 20)):
+            cand = p + radius_pt * px_per_pt * np.array([np.cos(ang), np.sin(ang)])
+            others = placed + [q for q in pts if q is not p]
+            d = min((np.hypot(*(cand - q)) for q in others), default=1e9)
+            if d > best_d:
+                best, best_d = cand, d
+        placed.append(best)
+        off = (best - p) / px_per_pt
+        ax.annotate(lab, xy=(x, y), xytext=(off[0], off[1]), textcoords="offset points",
+                    ha="center", va="center", fontsize=9, weight="bold", zorder=7,
+                    bbox=dict(boxstyle="circle,pad=0.25", fc="white", ec="black", lw=0.8),
+                    arrowprops=dict(arrowstyle="-", lw=0.6, color="black"))
+
+
+def _zoom_panel(ax, G, score, danger_nodes, ap_nodes, group, title, pad=0.004):
+    """Zoomed map of one cluster of top bottlenecks, numbers placed without overlap."""
+    x0, x1 = min(r["mx"] for r in group) - pad, max(r["mx"] for r in group) + pad
+    y0, y1 = min(r["my"] for r in group) - pad, max(r["my"] for r in group) + pad
+    all_keys = [edge_key(u, v) for u, v in G.edges]
+    ax.add_collection(LineCollection(_segments(G, all_keys), colors="#d4d4d4", linewidths=0.6, zorder=1))
+    keys = sorted((k for k in all_keys if score.get(k, 0) > 0), key=lambda k: score[k])
+    vals = np.array([score[k] for k in keys])
+    norm = PowerNorm(gamma=0.5, vmin=0, vmax=vals.max())
+    scaled = np.asarray(norm(vals))
+    ax.add_collection(LineCollection(_segments(G, keys), colors=plt.cm.YlOrRd(scaled),
+                                     linewidths=1.2 + 4 * scaled, zorder=2))
+    ax.scatter([G.nodes[n]["x"] for n in danger_nodes], [G.nodes[n]["y"] for n in danger_nodes],
+               s=10, c="red", alpha=0.35, zorder=3, label="danger nodes")
+    ax.scatter([G.nodes[n]["x"] for n in ap_nodes], [G.nodes[n]["y"] for n in ap_nodes],
+               marker="*", s=320, c="gold", edgecolors="black", zorder=5, label="assembly points")
+    ax.scatter([r["mx"] for r in group], [r["my"] for r in group], s=18, c="black", zorder=6)
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(y0, y1)
+    ax.set_aspect(1 / np.cos(np.radians((y0 + y1) / 2)))
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_title(title)
+    _place_numbers(ax, [(r["mx"], r["my"]) for r in group], [str(r["rank"]) for r in group])
+    return x0, x1, y0, y1
+
+
+def plot_bottleneck_score(G, edge_df, top, danger_nodes, ap_nodes, path, zoom_radius=0.02):
+    """Map (b): bottleneck score = load / capacity.
+
+    Panels: whole network | one zoom per cluster of top bottlenecks | list of the top
+    bottlenecks. Maps show rank numbers only (no overlap); street names are in the list.
+    """
+    from matplotlib.patches import Rectangle
+
     score = dict(zip(zip(edge_df["u"], edge_df["v"]), edge_df["bottleneck_score"]))
-    _draw_edge_values(fig, ax, G, score, plt.cm.YlOrRd, "bottleneck score = load / capacity")
-    _overlay_points(ax, G, danger_nodes, ap_nodes)
-    for r in top.to_dict("records"):                        # ring + "rank. street" label at the edge midpoint
-        mx = (G.nodes[r["u"]]["x"] + G.nodes[r["v"]]["x"]) / 2
-        my = (G.nodes[r["u"]]["y"] + G.nodes[r["v"]]["y"]) / 2
-        ax.scatter(mx, my, s=45, facecolors="none", edgecolors="black", linewidths=0.8, zorder=6)
-        angle = np.radians(137.5 * r["rank"])               # golden-angle offsets spread neighbouring labels apart
-        radius = 28 + 10 * (r["rank"] % 3)                  # label distance from the edge, in points
-        ax.annotate(f"{r['rank']}. {r['name']}", xy=(mx, my), xytext=(radius * np.cos(angle), radius * np.sin(angle)),
-                    textcoords="offset points", fontsize=6, ha="center", va="center", zorder=7,
-                    bbox=dict(fc="white", ec="none", alpha=0.75, pad=0.6),
-                    arrowprops=dict(arrowstyle="-", lw=0.4, color="black"))
-    _style_map(ax, G, f"Evacuation bottlenecks (top {len(top)} labelled)")
-    fig.tight_layout()
+    recs = top.to_dict("records")
+    for r in recs:                                          # midpoint of every top edge
+        r["mx"] = (G.nodes[r["u"]]["x"] + G.nodes[r["v"]]["x"]) / 2
+        r["my"] = (G.nodes[r["u"]]["y"] + G.nodes[r["v"]]["y"]) / 2
+    clusters, rest = _cluster_top(recs, zoom_radius)
+
+    n_zoom = len(clusters)
+    fig = plt.figure(figsize=(9 + 7 * n_zoom + 4.5, 9))
+    grid = fig.add_gridspec(1, 2 + n_zoom, width_ratios=[1.3] + [1.0] * n_zoom + [0.62], wspace=0.06)
+    ax_all = fig.add_subplot(grid[0, 0])
+    ax_list = fig.add_subplot(grid[0, -1])
+
+    # whole network
+    _draw_edge_values(fig, ax_all, G, score, plt.cm.YlOrRd, "bottleneck score = load / capacity")
+    _overlay_points(ax_all, G, danger_nodes, ap_nodes)
+    _style_map(ax_all, G, "Whole network")
+
+    # zoom panels, boxes A, B, ... drawn on the overview
+    for i, group in enumerate(clusters):
+        letter = chr(ord("A") + i)
+        ax_z = fig.add_subplot(grid[0, 1 + i])
+        ranks = ", ".join(str(r["rank"]) for r in sorted(group, key=lambda r: r["rank"]))
+        x0, x1, y0, y1 = _zoom_panel(ax_z, G, score, danger_nodes, ap_nodes, group,
+                                     f"Zoom {letter}: bottlenecks {ranks}")
+        ax_all.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, ec="black",
+                                   lw=1.2, ls="--", zorder=8))
+        ax_all.annotate(letter, (x0, y1), xytext=(-2, 2), textcoords="offset points",
+                        ha="right", va="bottom", fontsize=11, weight="bold", zorder=9)
+        if i == 0:
+            ax_z.legend(loc="lower left", fontsize=8)
+    # bottlenecks outside every zoom window: numbered on the overview
+    if rest:
+        ax_all.scatter([r["mx"] for r in rest], [r["my"] for r in rest], s=18, c="black", zorder=6)
+        _place_numbers(ax_all, [(r["mx"], r["my"]) for r in rest], [str(r["rank"]) for r in rest],
+                       radius_pt=18)
+
+    # list
+    ax_list.axis("off")
+    lines = [f"{'#':>2}  {'street':<22} {'lanes':>5} {'routes':>6} {'score':>6}"]
+    for r in recs:
+        name = r["name"] if len(r["name"]) <= 22 else r["name"][:21] + "."
+        lines.append(f"{r['rank']:>2}  {name:<22} {r['capacity']:>5.0f} {r['load']:>6.0f} "
+                     f"{r['bottleneck_score']:>6.1f}")
+    ax_list.text(0.0, 0.98, "\n".join(lines), family="monospace", fontsize=8.5, va="top", ha="left",
+                 transform=ax_list.transAxes)
+    ax_list.set_title("Top bottlenecks (score = routes per lane)", loc="left")
+
+    fig.suptitle(f"Evacuation bottlenecks: bottleneck score = load / capacity (top {len(recs)})",
+                 fontsize=14)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.03)
     fig.savefig(path, dpi=200)
     plt.close(fig)
+
+
+def replot_from_saved(strict=True):
+    """Redraw the bottleneck map from saved tables (no recomputation of routes/betweenness)."""
+    G, danger, assembly, _ = load_inputs(strict)
+    ap_nodes = set(assembly.values()) if isinstance(assembly, dict) else set(assembly)
+    edge_df = pd.read_csv(PROC / "edge_loads.csv")
+    top = pd.read_csv(PROC / "bottleneck_top20.csv")
+    plot_bottleneck_score(G, edge_df, top, danger, ap_nodes, FIG / "D_bottleneck_score.png")
 
 
 # --------------------------------------------------------------------------------------
@@ -419,7 +554,13 @@ def main():
     parser.add_argument("--strict", action="store_true", help="fail if a real input file is missing")
     parser.add_argument("--k", type=int, default=None, help="sampled sources for ordinary betweenness (default: exact)")
     parser.add_argument("--exclude-ap-edges", action="store_true", help="skip edges touching assembly points in top-20")
+    parser.add_argument("--replot", action="store_true", help="only redraw the bottleneck map from saved tables")
     args = parser.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")   # Hawaiian street names (e.g. "ā") on the Windows console
+    if args.replot:
+        replot_from_saved()
+        print("redrawn", FIG / "D_bottleneck_score.png")
+        return
 
     PROC.mkdir(parents=True, exist_ok=True)
     FIG.mkdir(parents=True, exist_ok=True)

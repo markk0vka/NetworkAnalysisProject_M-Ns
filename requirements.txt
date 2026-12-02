@@ -1,5 +1,22 @@
-networkx
-pandas
-numpy
-matplotlib
-geopandas
+# Tsunami Evacuation in Urban Honolulu - Python dependencies
+# Install:  pip install -r requirements.txt   (Python 3.11+)
+
+# --- core data + network analysis ---
+pandas>=2.2
+numpy>=2.0
+networkx>=3.3          # graph, Louvain communities, shortest paths
+scikit-learn>=1.5      # NMI for zone stability (step 3)
+
+# --- geo (step 1: official tsunami zones) ---
+geopandas>=1.0
+shapely>=2.0
+
+# --- plotting ---
+matplotlib>=3.9
+
+# --- notebooks ---
+jupyter
+ipykernel
+
+# --- helper only (src/util_md_to_pdf.py) ---
+markdown>=3.6

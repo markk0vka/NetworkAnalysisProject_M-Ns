@@ -1,0 +1,26 @@
+1. Graph
+    source: task A graph, weight = travel_time
+    4755 nodes, 6483 edges
+2. Danger zone
+    source: official red zone; assembly points beyond yellow zone
+    danger: 394 nodes (8.3%), allowed assembly point locations: 3681
+3. Resolution sweep
+    read from cache zones_resolution_sweep.csv (recompute with --sweep)
+4. Louvain zones
+    resolution=0.3: 27 zones, size 35-324 nodes, modularity=0.928, NMI between seeds=0.833
+5. Assembly points
+    11 zones with danger nodes; point outside its zone: 0
+ zone      osmid  n_danger  mean_dist_s  inside_zone
+    1 1164380302        20        241.0         True
+    5  682299576        22        107.0         True
+    7  523621806        19        288.0         True
+    8  110545027        26         86.0         True
+   11  110580717         1         16.0         True
+   12  110665813        72         60.0         True
+   14  110638115        78        113.0         True
+   18  110546010        15         87.0         True
+   19  110633239       103        202.0         True
+   24  110594264         8         26.0         True
+   26 3728224459        30        123.0         True
+6. Map
+    done: results/figures/zones_map.png
