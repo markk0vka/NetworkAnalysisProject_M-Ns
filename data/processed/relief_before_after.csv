@@ -1,9 +1,9 @@
 scope,scenario,danger_nodes,max_bottleneck_score,load_at_max,top_bottleneck,mean_time,max_time,nodes_to_new_ap
 whole city,before,394,51.5,103.0,Pualei Circle,,,
-whole city,after,394,21.0,21.0,(unnamed tertiary_link),,,
+whole city,after,394,48.5,97.0,Pualei Circle,,,
 zone 12,before,72,19.5,39.0,Maunakea Street,1.0048391638860796,2.851692011509925,0
-zone 12,after,72,16.0,16.0,Sumner Street,0.7099123810399646,1.9552476394996077,30
+zone 12,after,72,16.0,16.0,Sumner Street,0.9201728650711591,2.2253689879674132,12
 zone 14,before,78,18.75,75.0,Ward Avenue,1.8861592926430524,3.076774210041926,0
-zone 14,after,78,12.0,24.0,Queen Street,1.2255211146574334,2.481342353512629,78
+zone 14,after,78,14.0,56.0,Ward Avenue,1.6431758502870708,3.076774210041926,19
 zone 19,before,103,51.5,103.0,Pualei Circle,3.367907401013863,6.218800490847736,0
-zone 19,after,103,21.0,21.0,(unnamed tertiary_link),1.3080907038264082,2.6691315574189587,91
+zone 19,after,103,48.5,97.0,Leahi Avenue,3.29010653959793,6.218800490847736,6

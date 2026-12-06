@@ -158,7 +158,8 @@ def main():
     for z in set(args.zones) - set(chosen):
         print(f"[note] zone {z} has no assembly point -> skipped")
     zone_danger = {z: [n for n in danger if zones.get(n) == z] for z in chosen}
-    zone_safe = {z: [n for n, zz in zones.items() if zz == z and n in G and n not in danger] for z in chosen}
+    safe_ids = set(pd.read_csv(bn.PROC / "danger_nodes.csv").loc[lambda d: d["tsunami_zone"] == "safe", "osmid"].astype(int))
+    zone_safe = {z: [n for n, zz in zones.items() if zz == z and n in G and n in safe_ids] for z in chosen}
 
     # 1) baseline = normal part-D result
     before_df, _, routes0 = bn.run_bottleneck_analysis(G, danger, assembly, zones, weight=weight, with_betweenness=False)
