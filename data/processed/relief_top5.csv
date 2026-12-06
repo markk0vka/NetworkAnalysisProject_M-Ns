@@ -1,0 +1,11 @@
+rank,u,v,name,highway,length_m,travel_time_s,capacity,load,bottleneck_score,betweenness,touches_assembly,scenario
+1,110633236,110633239,Pualei Circle,residential,84.242,7.537759484609879,2.0,103.0,51.5,,True,before
+2,110633236,110636627,Leahi Avenue,residential,259.985,23.262795275590552,2.0,97.0,48.5,,False,before
+3,110636623,110636627,Monsarrat Avenue,tertiary,76.999,6.889674302075877,2.0,97.0,48.5,,False,before
+4,110636623,534498607,Monsarrat Avenue,tertiary,654.795,58.58938797423049,2.0,51.0,25.5,,False,before
+5,21442148,534498607,Monsarrat Avenue,tertiary,128.953,11.538385826771654,2.0,50.0,25.0,,False,before
+1,110586374,110636676,(unnamed tertiary_link),tertiary_link,36.845,3.296796707229778,1.0,21.0,21.0,,False,after
+2,110559678,110682077,Kuhio Avenue,tertiary,100.236,8.968861846814603,2.0,41.0,20.5,,True,after
+3,110559678,110613186,Kuhio Avenue,tertiary,95.53,8.547780959198281,2.0,37.0,18.5,,True,after
+4,110587389,110613186,Kuhio Avenue,tertiary,92.655,8.290533285612026,2.0,34.0,17.0,,False,after
+5,110587389,110664135,Kuhio Avenue,tertiary,100.176,8.963493199713673,2.0,33.0,16.5,,False,after
